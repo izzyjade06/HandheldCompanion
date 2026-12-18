@@ -16,7 +16,7 @@
     xmlns:viewmodels="clr-namespace:HandheldCompanion.ViewModels"
     Name="Device"
     Title="{l:Static resx:Resources.DevicePage_Device}"
-    Margin="20"
+    Margin="20,48,20,20"
     d:Background="White"
     d:DataContext="{d:DesignInstance Type=viewmodels:DevicePageViewModel}"
     d:DesignHeight="4300"
@@ -58,6 +58,7 @@
                         <ComboBox SelectedIndex="{Binding ConfigurableTDPMethod, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                             <ComboBoxItem>Default</ComboBoxItem>
                             <ComboBoxItem IsEnabled="{Binding HasWMIMethod, Mode=OneWay, UpdateSourceTrigger=PropertyChanged}">WMI</ComboBoxItem>
+                            <ComboBoxItem IsEnabled="{Binding HasIPFMethod, Mode=OneWay, UpdateSourceTrigger=PropertyChanged}">IPF</ComboBoxItem>
                         </ComboBox>
                     </ui:SettingsCard>
 

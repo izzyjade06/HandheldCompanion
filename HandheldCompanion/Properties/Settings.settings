@@ -206,9 +206,6 @@
     <Setting Name="VIIPERHost" Type="System.String" Scope="User">
       <Value Profile="(Default)">127.0.0.1</Value>
     </Setting>
-    <Setting Name="VIIPERExecutablePath" Type="System.String" Scope="User">
-      <Value Profile="(Default)">Tools\viiper-windows-amd64.exe</Value>
-    </Setting>
     <Setting Name="LEDBrightness" Type="System.Double" Scope="User">
       <Value Profile="(Default)">50</Value>
     </Setting>
@@ -358,6 +355,9 @@
     </Setting>
     <Setting Name="ConfigurableTDPMethod" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="IntelPolicyOriginal" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
     </Setting>
     <Setting Name="LibrarySortTarget" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">0</Value>

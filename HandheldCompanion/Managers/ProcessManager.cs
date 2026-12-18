@@ -601,7 +601,7 @@ public class ProcessManager : IManager
             // A superseded foreground clear must not leave a disposed instance as "previous".
             if (ReferenceEquals(notifiedForegroundProcess, process))
                 notifiedForegroundProcess = null;
-                
+
             process.Dispose();
         });
     }

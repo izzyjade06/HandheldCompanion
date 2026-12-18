@@ -1591,6 +1591,24 @@ namespace HandheldCompanion.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Sticks.
+        /// </summary>
+        public static string DevicePage_LEDFirstSet {
+            get {
+                return ResourceManager.GetString("DevicePage_LEDFirstSet", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to G-Key and logo.
+        /// </summary>
+        public static string DevicePage_LEDSecondSet {
+            get {
+                return ResourceManager.GetString("DevicePage_LEDSecondSet", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Auto Sleep Time.
         /// </summary>
         public static string DevicePage_Lenovo_ControllerAutoSleepTime {
@@ -1717,6 +1735,42 @@ namespace HandheldCompanion.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Color source.
+        /// </summary>
+        public static string DevicePage_SecondColorSource {
+            get {
+                return ResourceManager.GetString("DevicePage_SecondColorSource", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Windows accent color.
+        /// </summary>
+        public static string DevicePage_SecondColorSource_Accent {
+            get {
+                return ResourceManager.GetString("DevicePage_SecondColorSource_Accent", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Custom color.
+        /// </summary>
+        public static string DevicePage_SecondColorSource_Custom {
+            get {
+                return ResourceManager.GetString("DevicePage_SecondColorSource_Custom", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Main color.
+        /// </summary>
+        public static string DevicePage_SecondColorSource_Main {
+            get {
+                return ResourceManager.GetString("DevicePage_SecondColorSource_Main", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Security options.
         /// </summary>
         public static string DevicePage_SecurityOptions {
@@ -1758,60 +1812,6 @@ namespace HandheldCompanion.Properties {
         public static string DevicePage_UseSecondColor {
             get {
                 return ResourceManager.GetString("DevicePage_UseSecondColor", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Color source.
-        /// </summary>
-        public static string DevicePage_SecondColorSource {
-            get {
-                return ResourceManager.GetString("DevicePage_SecondColorSource", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Custom color.
-        /// </summary>
-        public static string DevicePage_SecondColorSource_Custom {
-            get {
-                return ResourceManager.GetString("DevicePage_SecondColorSource_Custom", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Main color.
-        /// </summary>
-        public static string DevicePage_SecondColorSource_Main {
-            get {
-                return ResourceManager.GetString("DevicePage_SecondColorSource_Main", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Windows accent color.
-        /// </summary>
-        public static string DevicePage_SecondColorSource_Accent {
-            get {
-                return ResourceManager.GetString("DevicePage_SecondColorSource_Accent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Sticks.
-        /// </summary>
-        public static string DevicePage_LEDFirstSet {
-            get {
-                return ResourceManager.GetString("DevicePage_LEDFirstSet", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to G-Key and logo.
-        /// </summary>
-        public static string DevicePage_LEDSecondSet {
-            get {
-                return ResourceManager.GetString("DevicePage_LEDSecondSet", resourceCulture);
             }
         }
         
@@ -2563,7 +2563,7 @@ namespace HandheldCompanion.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Emulated DualSense controller.
+        ///   Looks up a localized string similar to Emulated DualSense Edge controller.
         /// </summary>
         public static string Enum_HIDmode_DualSenseController {
             get {
@@ -5029,6 +5029,42 @@ namespace HandheldCompanion.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Predator Sense is running.
+        /// </summary>
+        public static string Hint_AcerPredatorSenseCheck {
+            get {
+                return ResourceManager.GetString("Hint_AcerPredatorSenseCheck", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Predator Sense services and apps are running on your device. They compete for fans, lighting and power limits and may interfere with the application.
+        /// </summary>
+        public static string Hint_AcerPredatorSenseCheckDesc {
+            get {
+                return ResourceManager.GetString("Hint_AcerPredatorSenseCheckDesc", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to MSI Center is running on your device. This may interfere with the application.
+        /// </summary>
+        public static string Hint_MSIClawCenterCheckDesc {
+            get {
+                return ResourceManager.GetString("Hint_MSIClawCenterCheckDesc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You should disable MSI Center, so that the application can run smoothly and without any conflicts.
+        /// </summary>
+        public static string Hint_MSIClawCenterCheckReadme {
+            get {
+                return ResourceManager.GetString("Hint_MSIClawCenterCheckReadme", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to OneXConsole is running.
         /// </summary>
         public static string Hint_OneXConsoleCheck {
@@ -5047,7 +5083,7 @@ namespace HandheldCompanion.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to OneXConsole is running on your device. This may interfere with the application
+        ///   Looks up a localized string similar to OneXConsole is running on your device. This may interfere with the application..
         /// </summary>
         public static string Hint_OneXConsoleCheckDesc {
             get {
@@ -5056,29 +5092,11 @@ namespace HandheldCompanion.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to You should disable OneXConsole, so that the application can run smoothly and without any conflicts
+        ///   Looks up a localized string similar to You should disable OneXConsole, so that the application can run smoothly and without any conflicts..
         /// </summary>
         public static string Hint_OneXConsoleCheckReadme {
             get {
                 return ResourceManager.GetString("Hint_OneXConsoleCheckReadme", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to MSI Center is running on your device. This may interfere with the application.
-        /// </summary>
-        public static string Hint_MSIClawCenterCheckDesc {
-            get {
-                return ResourceManager.GetString("Hint_MSIClawCenterCheckDesc", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to You should disable MSI Center, so that the application can run smoothly and without any conflicts.
-        /// </summary>
-        public static string Hint_MSIClawCenterCheckReadme {
-            get {
-                return ResourceManager.GetString("Hint_MSIClawCenterCheckReadme", resourceCulture);
             }
         }
         

@@ -841,18 +841,6 @@ namespace HandheldCompanion.Properties
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("Tools\\viiper-windows-amd64.exe")]
-        public string VIIPERExecutablePath {
-            get {
-                return ((string)(this["VIIPERExecutablePath"]));
-            }
-            set {
-                this["VIIPERExecutablePath"] = value;
-            }
-        }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("50")]
         public double LEDBrightness {
             get {
@@ -872,30 +860,6 @@ namespace HandheldCompanion.Properties
             }
             set {
                 this["LEDMainColor"] = value;
-            }
-        }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("")]
-        public string LEDMainColorSaved {
-            get {
-                return ((string)(this["LEDMainColorSaved"]));
-            }
-            set {
-                this["LEDMainColorSaved"] = value;
-            }
-        }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("")]
-        public string LEDSecondColorSaved {
-            get {
-                return ((string)(this["LEDSecondColorSaved"]));
-            }
-            set {
-                this["LEDSecondColorSaved"] = value;
             }
         }
         
@@ -980,6 +944,30 @@ namespace HandheldCompanion.Properties
             }
             set {
                 this["LEDSecondColor"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string LEDMainColorSaved {
+            get {
+                return ((string)(this["LEDMainColorSaved"]));
+            }
+            set {
+                this["LEDMainColorSaved"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string LEDSecondColorSaved {
+            get {
+                return ((string)(this["LEDSecondColorSaved"]));
+            }
+            set {
+                this["LEDSecondColorSaved"] = value;
             }
         }
         
@@ -1447,6 +1435,18 @@ namespace HandheldCompanion.Properties
             }
             set {
                 this["ConfigurableTDPMethod"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string IntelPolicyOriginal {
+            get {
+                return ((string)(this["IntelPolicyOriginal"]));
+            }
+            set {
+                this["IntelPolicyOriginal"] = value;
             }
         }
         

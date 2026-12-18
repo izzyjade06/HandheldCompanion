@@ -24,7 +24,7 @@ namespace HandheldCompanion.Targets
 
         protected override void HandleOutput(byte[] buffer)
         {
-            if (buffer.Length >= 2)
+            if (buffer.Length >= 6)
                 SendVibrate(buffer[1], buffer[0]);
         }
 
@@ -65,6 +65,11 @@ namespace HandheldCompanion.Targets
             if (inputs.ButtonState[ButtonFlags.Special]) buttons |= 0x00010000;
             if (touchpadClick || emitClick) buttons |= 0x00020000;
             if (inputs.ButtonState[ButtonFlags.B5]) buttons |= 0x00040000;
+            // DualSense Edge function buttons and back paddles (VIIPER ButtonEdge*)
+            if (inputs.ButtonState[ButtonFlags.B9]) buttons |= 0x00100000; // Left Fn
+            if (inputs.ButtonState[ButtonFlags.B10]) buttons |= 0x00200000; // Right Fn
+            if (inputs.ButtonState[ButtonFlags.L4]) buttons |= 0x00400000;
+            if (inputs.ButtonState[ButtonFlags.R4]) buttons |= 0x00800000;
             data[4] = (byte)(buttons & 0xFF);
             data[5] = (byte)((buttons >> 8) & 0xFF);
             data[6] = (byte)((buttons >> 16) & 0xFF);

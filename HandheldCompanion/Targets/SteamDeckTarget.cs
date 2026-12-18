@@ -4,7 +4,6 @@ using HandheldCompanion.Shared;
 using HandheldCompanion.Utils;
 using System;
 using System.Numerics;
-using System.Threading.Tasks;
 
 namespace HandheldCompanion.Targets
 {
@@ -18,6 +17,7 @@ namespace HandheldCompanion.Targets
         private const int ImuOffset = 24;
         private const float GyroUnitsPerDps = 16.0f;
         private const float AccelCountsPerG = 16384.0f;
+        private const float QuaternionScale = 16384.0f;
 
         protected override string DeviceType => "steamdeck";
         protected override int InputLength => 64;
@@ -101,12 +101,12 @@ namespace HandheldCompanion.Targets
                 accel = inputs.GyroState.GetAccelerometer(GyroState.SensorState.DSU);
             }
 
-            short accelX = (short)(accel.X * AccelCountsPerG);
-            short accelY = (short)(-accel.Z * AccelCountsPerG);
-            short accelZ = (short)(accel.Y * AccelCountsPerG);
-            short gyroPitch = (short)(gyro.X * GyroUnitsPerDps);
-            short gyroYaw = (short)(-gyro.Z * GyroUnitsPerDps);
-            short gyroRoll = (short)(gyro.Y * GyroUnitsPerDps);
+            short accelX = InputUtils.RoundClampToShort(accel.X * AccelCountsPerG);
+            short accelY = InputUtils.RoundClampToShort(-accel.Z * AccelCountsPerG);
+            short accelZ = InputUtils.RoundClampToShort(accel.Y * AccelCountsPerG);
+            short gyroPitch = InputUtils.RoundClampToShort(gyro.X * GyroUnitsPerDps);
+            short gyroYaw = InputUtils.RoundClampToShort(-gyro.Z * GyroUnitsPerDps);
+            short gyroRoll = InputUtils.RoundClampToShort(gyro.Y * GyroUnitsPerDps);
 
             WriteI16(data, ImuOffset, accelX);
             WriteI16(data, ImuOffset + 2, accelY);
@@ -114,15 +114,12 @@ namespace HandheldCompanion.Targets
             WriteI16(data, ImuOffset + 6, gyroPitch);
             WriteI16(data, ImuOffset + 8, gyroYaw);
             WriteI16(data, ImuOffset + 10, gyroRoll);
-
-            if (gamepadMotion is not null)
-            {
-                Quaternion q = gamepadMotion.GetQuaternion();
-                WriteI16(data, ImuOffset + 12, (short)(q.W * short.MaxValue));
-                WriteI16(data, ImuOffset + 14, (short)(q.X * short.MaxValue));
-                WriteI16(data, ImuOffset + 16, (short)(q.Y * short.MaxValue));
-                WriteI16(data, ImuOffset + 18, (short)(q.Z * short.MaxValue));
-            }
+            
+            Quaternion q = gamepadMotion?.GetQuaternion() ?? Quaternion.Identity;
+            WriteI16(data, ImuOffset + 12, InputUtils.RoundClampToShort(q.W * QuaternionScale));
+            WriteI16(data, ImuOffset + 14, InputUtils.RoundClampToShort(q.X * QuaternionScale));
+            WriteI16(data, ImuOffset + 16, InputUtils.RoundClampToShort(q.Y * QuaternionScale));
+            WriteI16(data, ImuOffset + 18, InputUtils.RoundClampToShort(q.Z * QuaternionScale));
 
             WriteU16(data, 44, InputUtils.ClampToUShort(Math.Clamp((int)inputs.AxisState[AxisFlags.L2], 0, byte.MaxValue) * short.MaxValue / byte.MaxValue));
             WriteU16(data, 46, InputUtils.ClampToUShort(Math.Clamp((int)inputs.AxisState[AxisFlags.R2], 0, byte.MaxValue) * short.MaxValue / byte.MaxValue));
@@ -160,9 +157,8 @@ namespace HandheldCompanion.Targets
                     ushort pulsePeriod = (ushort)(buffer[5] | (buffer[6] << 8));
                     ushort pulseCount = (ushort)(buffer[7] | (buffer[8] << 8));
                     byte pulseStrength = ToPulseByte(pulseCount, buffer[9]);
-                    SendVibrate(pulseStrength, pulseStrength);
                     int pulseDurationMs = (int)Math.Ceiling(pulsePeriod * (long)pulseCount / 1000.0);
-                    _ = Task.Delay(Math.Max(pulseDurationMs, 1)).ContinueWith(_ => SendVibrate(0, 0));
+                    SendVibrate(pulseStrength, pulseStrength, pulseDurationMs);
                     break;
             }
         }

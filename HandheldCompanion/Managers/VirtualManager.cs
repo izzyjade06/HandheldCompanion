@@ -28,6 +28,8 @@ namespace HandheldCompanion.Managers
 
         private static readonly SemaphoreSlim controllerLock = new SemaphoreSlim(1, 1);
         private static int controllerOperationCount;
+        private static long profileRequestVersion;
+        public static bool IsBusy => Volatile.Read(ref controllerOperationCount) != 0;
 
         private static readonly Notification controllerStatusNotification = new(
             "Virtual controller warning",
@@ -45,19 +47,8 @@ namespace HandheldCompanion.Managers
         private static readonly List<VTarget> temporaryControllers = new List<VTarget>();
         private static ushort temporaryProductIdSeed = ProductId;
 
-        // Sleep state tracking: when the system is in sleep mode, only report meaningful input changes
-        // to prevent the virtual controller from waking the device with constant gyro reports.
+        // Suppress virtual controller reports while sleeping to avoid waking the device.
         private static bool isSystemSleeping = false;
-
-        // Xbox stick noise filter threshold: ignore axis value changes smaller than this
-        private const short AxisNoiseThreshold = 140;
-
-        // Trigger (L2/R2) noise filter threshold: much smaller since range is 0-255 vs sticks at ±32k
-        private const short TriggerNoiseThreshold = 6;
-
-        // ponytail: State caching for UpdateInputs deduplication. Only skips updates when inputs are unchanged
-        // beyond noise thresholds. Gyro/motion always change, so we only cache button & axis state.
-        private static ControllerState? prevControllerState = null;
 
         public static bool IsInitialized;
 
@@ -139,13 +130,14 @@ namespace HandheldCompanion.Managers
             }
 
             // load a few variables
-            SettingsManager_SettingValueChanged("VIIPERPort", ManagerFactory.settingsManager.GetInt("VIIPERPort"), false, true);
-            SettingsManager_SettingValueChanged("VIIPEREnabled", ManagerFactory.settingsManager.GetString("VIIPEREnabled"), false, true);
+            int port = ManagerFactory.settingsManager.GetInt("VIIPERPort");
+            await SetVIIPERStatus(ManagerFactory.settingsManager.GetBoolean("VIIPEREnabled"), false, port).ConfigureAwait(false);
             SettingsManager_SettingValueChanged("DSUport", ManagerFactory.settingsManager.GetInt("DSUport"), false, true);
             SettingsManager_SettingValueChanged("DSUEnabled", ManagerFactory.settingsManager.GetString("DSUEnabled"), false, true);
             SettingsManager_SettingValueChanged("HIDmode", selectedHIDMode, false, true);
             SettingsManager_SettingValueChanged("HIDstatus", ManagerFactory.settingsManager.GetString("HIDstatus"), false, true);
 
+            LogManager.LogInformation("Virtual controller startup: mode={0}, status={1}, serverRunning={2}, port={3}", defaultHIDmode, HIDstatus, ViiperServerManager.IsRunning, port);
             await SetControllerMode(defaultHIDmode).ConfigureAwait(false);
         }
 
@@ -164,11 +156,14 @@ namespace HandheldCompanion.Managers
 
             IsInitialized = false;
 
+            await Task.Run(ManagerFactory.deviceManager.RemoveStaleDevices).ConfigureAwait(false);
+
             LogManager.LogInformation("{0} has stopped", "VirtualManager");
         }
 
         public static async Task Resume(bool OS)
         {
+            LogManager.LogInformation("Virtual controller resume: OS={0}, currentMode={1}, savedMode={2}, status={3}", OS, HIDmode, prevHIDmode, HIDstatus);
             if (OS)
             {
                 // Update DSU status
@@ -182,16 +177,12 @@ namespace HandheldCompanion.Managers
 
         public static async Task Suspend(bool OS)
         {
+            LogManager.LogInformation("Virtual controller suspend: OS={0}, currentMode={1}, savedMode={2}, status={3}", OS, HIDmode, prevHIDmode, HIDstatus);
             // Store current HIDmode
             prevHIDmode = HIDmode;
 
             // Disconnect the controller first
             await SetControllerMode(HIDmode.NoController).ConfigureAwait(false);
-
-            if (!controllerLock.Wait(3000))
-                return;
-
-            controllerLock.Release();
 
             if (OS)
             {
@@ -214,7 +205,7 @@ namespace HandheldCompanion.Managers
                         if (initializing)
                             return;
 
-                        _ = Task.Run(() => SetControllerMode(defaultHIDmode));
+                        _ = SetControllerMode(defaultHIDmode, runInBackground: true);
                     }
                     break;
                 case "HIDstatus":
@@ -227,7 +218,7 @@ namespace HandheldCompanion.Managers
                             return;
                         }
 
-                        _ = Task.Run(() => SetControllerStatus(selectedHIDstatus));
+                        _ = SetControllerStatus(selectedHIDstatus, runInBackground: true);
                     }
                     break;
                 case "DSUEnabled":
@@ -244,21 +235,24 @@ namespace HandheldCompanion.Managers
                     _ = SetVIIPERStatus(Convert.ToBoolean(value), restoreController: !initializing);
                     break;
                 case "VIIPERPort":
-                    ViiperServerManager.SetPort(Convert.ToInt32(value));
+                    _ = SetVIIPERStatus(ManagerFactory.settingsManager.GetBoolean("VIIPEREnabled"), port: Convert.ToInt32(value));
                     break;
             }
         }
 
         private static async void ProfileManager_Applied(Profile profile, UpdateSource source)
         {
-            // SetControllerMode takes care of ignoring identical mode switching
-            if (HIDmode == profile.HID || (profile.HID == HIDmode.NotSelected && HIDmode == defaultHIDmode))
-                return;
+            long version = Interlocked.Increment(ref profileRequestVersion);
+            HIDmode mode = profile.HID;
 
             while (ControllerManager.managerStatus == ControllerManagerStatus.Busy)
+            {
+                if (version != Volatile.Read(ref profileRequestVersion))
+                    return;
                 await Task.Delay(1000);
+            }
 
-            switch (profile.HID)
+            switch (mode)
             {
                 case HIDmode.NoController:
                 case HIDmode.Xbox360Controller:
@@ -266,11 +260,11 @@ namespace HandheldCompanion.Managers
                 case HIDmode.DualSenseController:
                 case HIDmode.SteamDeckController:
                 case HIDmode.SwitchProController:
-                    await SetControllerMode(profile.HID);
+                    await SetControllerMode(mode, false, version);
                     break;
 
                 case HIDmode.NotSelected:
-                    await SetControllerMode(defaultHIDmode);
+                    await SetControllerMode(defaultHIDmode, false, version);
                     break;
             }
         }
@@ -281,12 +275,17 @@ namespace HandheldCompanion.Managers
             if (swapped)
                 return;
 
+            long version = Interlocked.Increment(ref profileRequestVersion);
             while (ControllerManager.managerStatus == ControllerManagerStatus.Busy)
+            {
+                if (version != Volatile.Read(ref profileRequestVersion))
+                    return;
                 await Task.Delay(1000);
+            }
 
             // restore default HID mode
             if (profile.HID != HIDmode.NotSelected)
-                await SetControllerMode(defaultHIDmode);
+                await SetControllerMode(defaultHIDmode, false, version);
         }
 
         public static int CreateTemporaryControllers(int maxCount = 4)
@@ -316,6 +315,7 @@ namespace HandheldCompanion.Managers
                 created++;
             }
 
+            LogManager.LogInformation("Temporary virtual controllers created: count={0}, activeDevices={1}", created, ViiperServerManager.ActiveDeviceCount);
             return created;
         }
 
@@ -323,22 +323,26 @@ namespace HandheldCompanion.Managers
         {
             lock (temporaryControllerLock)
             {
+                int count = temporaryControllers.Count;
                 foreach (VIIPERTarget target in temporaryControllers)
                 {
                     try
                     {
-                        target.Disconnect();
+                        if (!target.Disconnect() && target.IsConnected)
+                            LogManager.LogWarning("Temporary virtual controller disconnect failed; disposal will retry");
                     }
-                    catch { }
+                    catch (Exception ex) { LogManager.LogWarning("Temporary virtual controller disconnect failed: {0}", ex); }
 
                     try
                     {
                         target.Dispose();
                     }
-                    catch { }
+                    catch (Exception ex) { LogManager.LogWarning("Temporary virtual controller disposal failed: {0}", ex); }
                 }
 
                 temporaryControllers.Clear();
+                if (count > 0)
+                    LogManager.LogInformation("Temporary virtual controller cleanup finished: count={0}, activeDevices={1}", count, ViiperServerManager.ActiveDeviceCount);
             }
         }
 
@@ -350,6 +354,7 @@ namespace HandheldCompanion.Managers
                 if (temporaryProductIdSeed == 0)
                     temporaryProductIdSeed = 1;
 
+                LogManager.LogInformation("Creating temporary virtual controller: VID={0:X4}, PID={1:X4}", VendorId, temporaryProductIdSeed);
                 return new Xbox360Target(VendorId, temporaryProductIdSeed);
             }
         }
@@ -362,17 +367,42 @@ namespace HandheldCompanion.Managers
                 DSUServer.Stop();
         }
 
-        private static async Task SetVIIPERStatus(bool started, bool restoreController = true)
+        private static async Task SetVIIPERStatus(bool started, bool restoreController = true, int? port = null)
         {
-            if (started)
+            BeginControllerOperation();
+            await controllerLock.WaitAsync().ConfigureAwait(false);
+            try
             {
-                ViiperServerManager.Start();
+                LogManager.LogInformation("VIIPER configuration requested: enabled={0}, port={1}, restoreController={2}, serverRunning={3}", started, port ?? ViiperServerManager.Port, restoreController, ViiperServerManager.IsRunning);
+                await Task.Run(() =>
+                {
+                    if (port.HasValue && port.Value is < 1 or > 65535)
+                        throw new ArgumentOutOfRangeException(nameof(port));
+                    if (!started || (port.HasValue && port.Value != ViiperServerManager.Port))
+                    {
+                        if (vTarget is VIIPERTarget && vTarget.IsConnected && !vTarget.Disconnect() && started)
+                            throw new InvalidOperationException("Could not disconnect the current VIIPER controller.");
+                        DisposeTemporaryControllers();
+                        ViiperServerManager.Stop();
+                    }
+                    if (port.HasValue)
+                        ViiperServerManager.SetPort(port.Value);
+                    if (started)
+                        ViiperServerManager.Start();
+                }).ConfigureAwait(false);
                 if (restoreController && ViiperServerManager.IsRunning && HIDstatus == HIDstatus.Connected)
-                    await SetControllerMode(HIDmode).ConfigureAwait(false);
+                    await SetControllerModeCore(HIDmode).ConfigureAwait(false);
             }
-            else
+            catch (Exception ex)
             {
-                ViiperServerManager.Stop();
+                LogManager.LogError("VIIPER configuration failed: {0}", ex);
+                StatusChanged?.Invoke(VirtualManagerStatus.Failed, 1, 1);
+            }
+            finally
+            {
+                LogManager.LogInformation("VIIPER configuration finished: serverRunning={0}, mode={1}, status={2}, activeDevices={3}", ViiperServerManager.IsRunning, HIDmode, HIDstatus, ViiperServerManager.ActiveDeviceCount);
+                controllerLock.Release();
+                EndControllerOperation();
             }
         }
 
@@ -394,16 +424,31 @@ namespace HandheldCompanion.Managers
             return true;
         }
 
-        public static async Task SetControllerMode(HIDmode mode)
+        public static Task SetControllerMode(HIDmode mode, bool runInBackground = false)
+        {
+            return SetControllerMode(mode, runInBackground, null);
+        }
+
+        private static async Task SetControllerMode(HIDmode mode, bool runInBackground, long? version)
         {
             BeginControllerOperation();
 
             try
             {
                 await controllerLock.WaitAsync().ConfigureAwait(false);
-                await SetControllerModeCore(mode).ConfigureAwait(false);
+                // A profile request may have been superseded while waiting for device work.
+                if (version.HasValue && version.Value != Volatile.Read(ref profileRequestVersion))
+                    return;
+
+                LogManager.LogInformation("Virtual mode requested: requested={0}, current={1}, status={2}, cachedConnected={3}", mode, HIDmode, HIDstatus, vTarget?.IsConnected ?? false);
+                // Establish request order before scheduling background device work.
+                if (runInBackground)
+                    await Task.Run(() => SetControllerModeCore(mode)).ConfigureAwait(false);
+                else
+                    await SetControllerModeCore(mode).ConfigureAwait(false);
+                LogManager.LogInformation("Virtual mode finished: requested={0}, current={1}, status={2}, cachedConnected={3}", mode, HIDmode, HIDstatus, vTarget?.IsConnected ?? false);
             }
-            catch { }
+            catch (Exception ex) { LogManager.LogError("Virtual mode change failed: requested={0}, error={1}", mode, ex); }
             finally
             {
                 controllerLock.Release();
@@ -411,16 +456,21 @@ namespace HandheldCompanion.Managers
             }
         }
 
-        public static async Task SetControllerStatus(HIDstatus status)
+        public static async Task SetControllerStatus(HIDstatus status, bool runInBackground = false)
         {
             BeginControllerOperation();
 
             try
             {
                 await controllerLock.WaitAsync();
-                await SetControllerStatusCore(status);
+                LogManager.LogInformation("Virtual status requested: requested={0}, current={1}, mode={2}, cachedConnected={3}", status, HIDstatus, HIDmode, vTarget?.IsConnected ?? false);
+                if (runInBackground)
+                    await Task.Run(() => SetControllerStatusCore(status)).ConfigureAwait(false);
+                else
+                    await SetControllerStatusCore(status);
+                LogManager.LogInformation("Virtual status finished: requested={0}, current={1}, mode={2}, cachedConnected={3}", status, HIDstatus, HIDmode, vTarget?.IsConnected ?? false);
             }
-            catch { }
+            catch (Exception ex) { LogManager.LogError("Virtual status change failed: requested={0}, error={1}", status, ex); }
             finally
             {
                 controllerLock.Release();
@@ -455,12 +505,10 @@ namespace HandheldCompanion.Managers
             if (vTarget is not null)
             {
                 // Events will be cleared when target is disposed
-                vTarget.Disconnect();
+                if (!vTarget.Disconnect() && vTarget.IsConnected)
+                    return;
                 vTarget.Dispose();
                 vTarget = null;
-
-                // Wait for a short delay to ensure the controller is fully disconnected before proceeding
-                await Task.Delay(2000).ConfigureAwait(false);
 
                 NotifyMasterIntervalOverrideChanged();
             }
@@ -511,7 +559,7 @@ namespace HandheldCompanion.Managers
             return mode switch
             {
                 HIDmode.DualShock4Controller => new DualShock4Target(0x054C, 0x05C4),
-                HIDmode.DualSenseController => new DualSenseTarget(0x054C, 0x0CE6),
+                HIDmode.DualSenseController => new DualSenseTarget(0x054C, 0x0DF2), // DualSense Edge PID
                 HIDmode.SteamDeckController => new SteamDeckTarget(0x28DE, 0x1205),
                 HIDmode.SteamController => new SteamControllerTarget(0x28DE, 0x1102),
                 HIDmode.SwitchProController => new SwitchProTarget(0x057E, 0x2069),
@@ -537,7 +585,7 @@ namespace HandheldCompanion.Managers
                 return;
             }
 
-            if (vTarget is VIIPERTarget && !CanUseControllerMode(HIDmode))
+            if (status == HIDstatus.Connected && vTarget is VIIPERTarget && !CanUseControllerMode(HIDmode))
                 return;
 
             bool success = false;
@@ -602,81 +650,13 @@ namespace HandheldCompanion.Managers
         }
 
         /// <summary>
-        /// Sets the system sleep state. When sleeping, UpdateInputs will only update the virtual
-        /// controller if button state has changed, preventing gyro from waking the device.
+        /// Sets the system sleep state. When sleeping, UpdateInputs suppresses all virtual
+        /// controller reports to prevent them from waking the device.
         /// </summary>
         public static async Task SetSystemSleepState(bool sleeping)
         {
+            LogManager.LogInformation("Virtual system sleep state: sleeping={0}, mode={1}, savedMode={2}, status={3}, cachedConnected={4}, serverRunning={5}, activeDevices={6}", sleeping, HIDmode, prevHIDmode, HIDstatus, vTarget?.IsConnected ?? false, ViiperServerManager.IsRunning, ViiperServerManager.ActiveDeviceCount);
             isSystemSleeping = sleeping;
-        }
-
-        /// <summary>
-        /// Compares two axis states with noise filter thresholds.
-        /// Sticks use AxisNoiseThreshold (150); triggers (L2/R2) use TriggerNoiseThreshold (10) 
-        /// since they operate in 0-255 range vs sticks in ±32k range.
-        /// Returns true if any axis values differ by more than their respective threshold.
-        /// </summary>
-        private static bool AxisStateHasSignificantChange(AxisState? previous, AxisState current)
-        {
-            if (previous is null)
-                return !current.IsEmpty();
-
-            foreach (AxisFlags axis in AxisState.TrueAxis)
-            {
-                short prevValue = previous[axis];
-                short currValue = current[axis];
-
-                // Use different thresholds for triggers vs sticks
-                short threshold = (axis == AxisFlags.L2 || axis == AxisFlags.R2)
-                    ? TriggerNoiseThreshold
-                    : AxisNoiseThreshold;
-
-                if (Math.Abs(currValue - prevValue) > threshold)
-                    return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// Compares button states for exact equality.
-        /// Buttons are digital, so no thresholding needed.
-        /// </summary>
-        private static bool ButtonStateHasChanged(ButtonState? previous, ButtonState current)
-        {
-            if (previous is null)
-                return !current.IsEmpty();
-
-            return !previous.Contains(current) || !current.Contains(previous);
-        }
-
-        /// <summary>
-        /// Compares gyro states with loose thresholds to ignore sensor noise.
-        /// Gyro/accel data changes constantly; we only detect large meaningful movements.
-        /// ponytail: Ceiling—this compares all sensor states which is O(n). For strict dedup, 
-        /// compare only the "active" sensor. Upgrade path: accept SensorState hint or cache last active.
-        /// </summary>
-        private static bool GyroStateHasSignificantChange(GyroState? previous, GyroState current)
-        {
-            if (previous is null)
-                return true; // First update, always send
-
-            // Loose thresholds: 1.0 deg/s for gyro, 0.2g for accel (human-perceptible movements)
-            const float gyroThreshold = 1.0f;
-            const float accelThreshold = 0.2f;
-
-            // Check the default sensor state (most common case)
-            var prevGyro = previous.GetGyroscope(GyroState.SensorState.Default);
-            var currGyro = current.GetGyroscope(GyroState.SensorState.Default);
-            var prevAccel = previous.GetAccelerometer(GyroState.SensorState.Default);
-            var currAccel = current.GetAccelerometer(GyroState.SensorState.Default);
-
-            // Simple distance check: if either gyro or accel vector moved significantly, report change
-            var gyroDelta = currGyro - prevGyro;
-            var accelDelta = currAccel - prevAccel;
-
-            return gyroDelta.LengthSquared() > (gyroThreshold * gyroThreshold) ||
-                   accelDelta.LengthSquared() > (accelThreshold * accelThreshold);
         }
 
         public static void UpdateInputs(ControllerState controllerState, GamepadMotion gamepadMotion)
@@ -688,21 +668,7 @@ namespace HandheldCompanion.Managers
             if (isSystemSleeping)
                 return;
 
-            // Deduplicate: skip if controller state hasn't changed meaningfully
-            if (prevControllerState is not null)
-            {
-                bool buttonChanged = ButtonStateHasChanged(prevControllerState.ButtonState, controllerState.ButtonState);
-                bool axisChanged = AxisStateHasSignificantChange(prevControllerState.AxisState, controllerState.AxisState);
-                bool gyroChanged = GyroStateHasSignificantChange(prevControllerState.GyroState, controllerState.GyroState);
-
-                if (!buttonChanged && !axisChanged && !gyroChanged)
-                    return; // No significant change, skip update
-            }
-
             vTarget?.UpdateInputs(controllerState, gamepadMotion);
-
-            // Cache the current state for next tick
-            prevControllerState = controllerState.Clone() as ControllerState;
         }
     }
 }

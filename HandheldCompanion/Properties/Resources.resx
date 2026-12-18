@@ -2709,6 +2709,12 @@ Motion input toggle: press selected button(s) to switch motion state.</value>
   <data name="ProfilesPage_DefaultProfile" xml:space="preserve">
     <value>This is the default preset, you cannot modify the fan curve on this preset.</value>
   </data>
+  <data name="Hint_AcerPredatorSenseCheck" xml:space="preserve">
+    <value>Predator Sense is running</value>
+  </data>
+  <data name="Hint_AcerPredatorSenseCheckDesc" xml:space="preserve">
+    <value>Predator Sense services and apps are running on your device. They compete for fans, lighting and power limits and may interfere with the application</value>
+  </data>
   <data name="Hint_LegionGoServices" xml:space="preserve">
     <value>Legion Space Tasks and Services are active</value>
   </data>
@@ -4387,7 +4393,7 @@ Thank you for using HC and helping us make it better.</value>
     <value>You may want to plug a physical controller or trigger a rescan.</value>
   </data>
   <data name="Enum_HIDmode_DualSenseController" xml:space="preserve">
-    <value>Emulated DualSense controller</value>
+    <value>Emulated DualSense Edge controller</value>
   </data>
   <data name="Enum_HIDmode_SteamDeckController" xml:space="preserve">
     <value>Emulated Steam Deck controller (Neptune)</value>
@@ -4693,9 +4699,9 @@ Thank you for using HC and helping us make it better.</value>
     <value>Disable OneXConsole</value>
   </data>
   <data name="Hint_OneXConsoleCheckDesc" xml:space="preserve">
-    <value>OneXConsole is running on your device. This may interfere with the application</value>
+    <value>OneXConsole is running on your device. This may interfere with the application.</value>
   </data>
   <data name="Hint_OneXConsoleCheckReadme" xml:space="preserve">
-    <value>You should disable OneXConsole, so that the application can run smoothly and without any conflicts</value>
+    <value>You should disable OneXConsole, so that the application can run smoothly and without any conflicts.</value>
   </data>
 </root>

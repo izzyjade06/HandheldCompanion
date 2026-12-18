@@ -1,6 +1,7 @@
 using HandheldCompanion.Commands.Functions.HC;
 using HandheldCompanion.Commands.Functions.Windows;
 using HandheldCompanion.Controllers;
+using HandheldCompanion.Devices.Acer;
 using HandheldCompanion.Devices.AYANEO;
 using HandheldCompanion.Devices.Lenovo;
 using HandheldCompanion.Devices.MSI;
@@ -50,14 +51,16 @@ public enum DeviceCapabilities : ushort
     OEMCPU = 1024,
     OEMGPU = 2048,
     XGMobile = 4096,
-    DynamicLightingSecondLEDSet = 8192, // a second LED set with its own color in solid and preset modes and a breathing toggle
-    DynamicLightingFixedSpeed = 16384, // effect/breathing speed can't be changed
+    DynamicLightingSecondLEDSet = 8192,
+    DynamicLightingFixedSpeed = 16384,
 }
 
 public enum TDPMethod
 {
     Default = 0,
-    OEM = 1
+    OEM = 1,
+    // Intel Innovation Platform Framework client session; offered only where the device implements it.
+    IPF = 2
 }
 
 public enum IMUMatrixType
@@ -230,6 +233,9 @@ public abstract class IDevice
 
     // device configurable TDP (down, up)
     public double[] cTDP = { 10, 25 };
+
+    // device PL2 ceiling where firmware allows boost above cTDP[1]; 0 keeps PL2 within the configurable range
+    public double cTDPBoost = 0;
 
     // device GfxClock frequency limits
     public double[] GfxClock = { 100, 1800 };
@@ -758,6 +764,16 @@ public abstract class IDevice
 
         switch (ManufacturerName)
         {
+            case "PTL":
+                {
+                    // The baseboard is PTL F900_PTG; the system model separates the Atlas from other F900 boards.
+                    // SMBIOS strings can carry padding, so both compare trimmed and case-insensitive.
+                    if (ProductName.Trim().Equals("F900_PTG", StringComparison.OrdinalIgnoreCase) &&
+                        SystemModel.Trim().Equals("Predator PA08-I51", StringComparison.OrdinalIgnoreCase))
+                        device = new Atlas8();
+                }
+                break;
+
             case "SHENZHEN MEIGAO ELECTRONIC EQUIPMENT CO.,LTD":
                 {
                     switch (ProductName)
@@ -1466,6 +1482,9 @@ public abstract class IDevice
         return openLibSys?.EcReadByte(register) ?? 0;
     }
 
+    // Devices that route PL1/PL2 through Intel IPF override this; the IPF TDP method stays disabled otherwise.
+    public virtual bool HasIPF => false;
+
     public virtual void set_long_limit(int limit)
     { }
 
@@ -1543,12 +1562,13 @@ public abstract class IDevice
     public GlyphIconInfo GetGlyphIconInfo(ButtonFlags button, int fontIconSize = 14)
     {
         string? glyph = GetGlyph(button);
+        string fontFamily = GetFontFamily(button);
         return new GlyphIconInfo
         {
             Name = GetButtonName(button),
             Glyph = glyph is not null ? glyph : defaultGlyph,
             FontSize = fontIconSize,
-            FontFamily = GlyphFontFamily,
+            FontFamily = fontFamily == "PromptFont" ? GlyphFontFamily : new FontFamily(fontFamily),
             Color = Colors.White
         };
     }

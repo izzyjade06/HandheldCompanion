@@ -36,6 +36,19 @@ namespace HandheldCompanion.ViewModels
 
         #region Axis Action Properties
 
+        public float GyroMaxTurnSpeed
+        {
+            get => Action is AxisActions axisAction ? axisAction.GyroMaxTurnSpeed : 360.0f;
+            set
+            {
+                if (Action is AxisActions axisAction && float.IsFinite(value) && value > 0f && value != GyroMaxTurnSpeed)
+                {
+                    axisAction.GyroMaxTurnSpeed = value;
+                    OnPropertyChanged(nameof(GyroMaxTurnSpeed));
+                }
+            }
+        }
+
         public int Axis2AxisInnerDeadzone
         {
             get => (Action is AxisActions axisAction) ? axisAction.AxisDeadZoneInner : 0;
@@ -172,20 +185,6 @@ namespace HandheldCompanion.ViewModels
             }
         }
 
-        public int VelocityModeIndex
-        {
-            get => (Action is GyroActions gyroAction) ? (int)gyroAction.VelocityMode : 0;
-            set
-            {
-                if (Action is GyroActions gyroAction && value != VelocityModeIndex)
-                {
-                    gyroAction.VelocityMode = (GyroVelocityMode)value;
-                    OnPropertyChanged(nameof(VelocityModeIndex));
-                    OnPropertyChanged(nameof(IsVelocityModeEnabled));
-                }
-            }
-        }
-
         public float VelocityScale
         {
             get => (Action is GyroActions gyroAction) ? gyroAction.VelocityScale : 1.0f;
@@ -198,9 +197,6 @@ namespace HandheldCompanion.ViewModels
                 }
             }
         }
-
-        // True when VelocityMode is enabled (used to enable/disable VelocityScale slider)
-        public bool IsVelocityModeEnabled => VelocityModeIndex == 1;
 
         public List<MotionInputViewModel> MotionInputItems { get; private set; } = [];
         public ObservableCollection<HotkeyViewModel> HotkeysList { get; set; } = [];
@@ -318,6 +314,7 @@ namespace HandheldCompanion.ViewModels
 
             // get current controller
             IController controller = ControllerManager.GetDefault(true);
+            GyroActions? previousGyroAction = Action as GyroActions;
 
             // Build Targets
             List<MappingTargetViewModel> targets = new List<MappingTargetViewModel>();
@@ -331,7 +328,8 @@ namespace HandheldCompanion.ViewModels
                     {
                         Axis = GyroActions.DefaultAxisLayoutFlags,
                         AxisAntiDeadZone = GyroActions.DefaultAxisAntiDeadZone,
-                        MotionTrigger = (ButtonState)GyroHotkey.inputsChord.ButtonState.Clone()
+                        MotionTrigger = (ButtonState)GyroHotkey.inputsChord.ButtonState.Clone(),
+                        VelocityScale = previousGyroAction?.VelocityScale ?? GyroActions.DefaultVelocityScale
                     };
                 }
 
@@ -365,7 +363,8 @@ namespace HandheldCompanion.ViewModels
                 bool preserveMissingTarget = Action is TouchpadActions;
                 TouchpadActions touchpadAction = Action as TouchpadActions ?? new TouchpadActions
                 {
-                    MotionTrigger = (ButtonState)GyroHotkey.inputsChord.ButtonState.Clone()
+                    MotionTrigger = (ButtonState)GyroHotkey.inputsChord.ButtonState.Clone(),
+                    VelocityScale = previousGyroAction?.VelocityScale ?? GyroActions.DefaultVelocityScale
                 };
                 if (!preserveMissingTarget)
                     Action = touchpadAction;
@@ -400,7 +399,8 @@ namespace HandheldCompanion.ViewModels
                         MouseType = GyroActions.DefaultMouseActionsType,
                         Sensivity = GyroActions.DefaultSensivity,
                         Deadzone = GyroActions.DefaultDeadzone,
-                        MotionTrigger = (ButtonState)GyroHotkey.inputsChord.ButtonState.Clone()
+                        MotionTrigger = (ButtonState)GyroHotkey.inputsChord.ButtonState.Clone(),
+                        VelocityScale = previousGyroAction?.VelocityScale ?? GyroActions.DefaultVelocityScale
                     };
                 }
 

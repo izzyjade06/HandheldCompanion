@@ -42,8 +42,9 @@ public class ProfileManager : IManager
     // public List<Profile> subProfiles = [];
 
     private object profileLock = new();
-    private readonly object profileFileLock = new();
     private readonly object profileTransitionLock = new();
+    private readonly object profileFileLock = new();
+    private long profileVersion;
     private Profile? currentProfile;
 
     public FileSystemWatcher profileWatcher { get; set; }
@@ -422,17 +423,19 @@ public class ProfileManager : IManager
 
     private void ApplyProfile(Profile profile, UpdateSource source = UpdateSource.Background, bool announce = true)
     {
-        // might not be the same anymore if disabled
-        profile = GetProfileFromGuid(profile.Guid, false, profile.IsSubProfile);
-
         lock (profileTransitionLock)
         {
+            // might not be the same anymore if disabled or deleted
+            profile = GetProfileFromGuid(profile.Guid, false, profile.IsSubProfile);
+
             Profile? previousProfile;
             lock (profileLock)
             {
                 previousProfile = currentProfile;
                 currentProfile = profile;
             }
+
+            profileVersion++;
 
             // we've already announced this profile
             if (previousProfile is not null)
@@ -604,7 +607,7 @@ public class ProfileManager : IManager
 
                 // check if the foreground process is the same as the stopped process, if not, don't discard the profile
                 ProcessEx? foregroundProcess = ProcessManager.GetCurrent();
-                if (foregroundProcess is not null && foregroundProcess.ProcessId != processEx.ProcessId)
+                if (foregroundProcess is not null && !ReferenceEquals(foregroundProcess, processEx))
                     return;
 
                 Discarded?.Invoke(profile, true, GetDefault());
@@ -1092,6 +1095,7 @@ public class ProfileManager : IManager
 
             LogManager.LogInformation("Deleted {0}: {1}", (profile.IsSubProfile ? "subprofile" : "profile"), profilePath);
         }
+
     }
 
     public void SerializeProfile(Profile profile)
@@ -1099,14 +1103,13 @@ public class ProfileManager : IManager
         // ponytail: serialize file operations globally; use per-profile reservations if disk contention grows.
         lock (profileFileLock)
         {
-            // Delayed artwork saves must not recreate a deleted or superseded profile.
             if (!profiles.TryGetValue(profile.Guid, out Profile? registered) || !ReferenceEquals(registered, profile))
                 return;
 
             string fileName = profile.GetFileName();
             string profilePath = Path.Combine(ManagerPath, fileName);
             string? oldFileName = profile.FileName;
-            string temporaryPath = Path.Combine(ManagerPath, $"{Guid.NewGuid():N}.tmp");
+            string temporaryPath = Path.Combine(ManagerPath, Path.GetRandomFileName());
 
             try
             {
@@ -1115,7 +1118,6 @@ public class ProfileManager : IManager
                 {
                     lock (profile.Layout.SyncRoot)
                     {
-                        // update profile version to current build
                         profile.Version = App.CurrentVersion;
                         snapshot = (Profile)profile.Clone();
                     }
@@ -1247,12 +1249,18 @@ public class ProfileManager : IManager
                 return;
         }
 
-        bool isCurrent = source switch
+        bool isCurrent;
+        long version;
+        lock (profileTransitionLock)
         {
-            UpdateSource.QuickProfilesCreation => true,
-            UpdateSource.QuickProfilesEnable => true,
-            _ => IsCurrentProfile(profile)
-        };
+            version = profileVersion;
+            isCurrent = source switch
+            {
+                UpdateSource.QuickProfilesCreation => true,
+                UpdateSource.QuickProfilesEnable => true,
+                _ => IsCurrentProfile(profile)
+            };
+        }
 
         string profileType = profile.IsSubProfile ? "subprofile" : "profile";
         string verb = source == UpdateSource.Serializer ? "Loaded" : "Attempting to update/create";
@@ -1345,8 +1353,15 @@ public class ProfileManager : IManager
         // apply profile (silently)
         if (isCurrent && apply)
         {
-            SetFavorite(profile); // if sub profile, set it as favorite for main profile
-            ApplyProfile(profile, source);
+            lock (profileTransitionLock)
+            {
+                // Slow update work must not replace a profile applied in the meantime.
+                if (version == profileVersion)
+                {
+                    SetFavorite(profile); // if sub profile, set it as favorite for main profile
+                    ApplyProfile(profile, source);
+                }
+            }
         }
 
         // serialize profile

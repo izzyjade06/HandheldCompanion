@@ -173,7 +173,7 @@ namespace HandheldCompanion.Actions
 
         private void ExecuteAxisAsButton(AxisLayout layout, bool touched, ShiftSlot shiftSlot, float delta)
         {
-            outVector = layout.vector;
+            outVector = Vector2.Clamp(layout.vector, new Vector2(short.MinValue), new Vector2(short.MaxValue));
             base.Execute(layout, shiftSlot, delta);
             ApplyResponseCurve();
 
@@ -220,11 +220,25 @@ namespace HandheldCompanion.Actions
 
             switch (layout.flags)
             {
+                case AxisLayoutFlags.Gyroscope when MotionInput != MotionInput.JoystickSteering:
+                    if (!float.IsFinite(outVector.X) || !float.IsFinite(outVector.Y) || !float.IsFinite(delta) || delta <= 0f)
+                        return;
+
+                    // Acceleration depends on angular speed, before time integration.
+                    deltaVector = outVector / short.MaxValue;
+                    float gyroBoost = MathF.Max(0f, Acceleration - 1f);
+                    float gyroSpeed = Smooth01(MathF.Min(1f, deltaVector.Length()));
+                    deltaVector *= 1f + 2.6f * gyroBoost * gyroSpeed;
+                    deltaVector *= delta / 1000f * ExpectedTicksPerSecond;
+                    sensitivityScale = MouseType == MouseActionsType.Move ? 0.3f : 0.1f;
+                    break;
+
                 default:
                 case AxisLayoutFlags.LeftStick:
                 case AxisLayoutFlags.RightStick:
                 case AxisLayoutFlags.Gyroscope:
                     deltaVector = ComputeStickDelta(outVector) * (delta / 1000f * ExpectedTicksPerSecond);
+                    deltaVector = ApplyDeltaModifiers(deltaVector, delta);
                     sensitivityScale = MouseType == MouseActionsType.Move ? 0.3f : 0.1f;
                     break;
 
@@ -234,18 +248,11 @@ namespace HandheldCompanion.Actions
                     prevVector = outVector;
 
                     deltaVector = trackpadDelta / short.MaxValue;
+                    deltaVector = ApplyDeltaModifiers(deltaVector, delta);
                     sensitivityScale = MouseType == MouseActionsType.Move ? 9.0f : 3.0f;
                     break;
             }
 
-            if (Filtering)
-            {
-                mouseFilter.SetFilterCutoff(FilterCutoff);
-                deltaVector.X = (float)mouseFilter.axis1Filter.Filter(deltaVector.X, 1);
-                deltaVector.Y = (float)mouseFilter.axis2Filter.Filter(deltaVector.Y, 1);
-            }
-
-            deltaVector = ApplyAcceleration(deltaVector, delta);
             deltaVector *= Sensivity * sensitivityScale;
 
             // Accumulate fractional pixels to maintain sub-pixel precision
@@ -261,6 +268,7 @@ namespace HandheldCompanion.Actions
 
         private Vector2 ComputeStickDelta(Vector2 raw)
         {
+            raw = Vector2.Clamp(raw, new Vector2(short.MinValue), new Vector2(short.MaxValue));
             var delta = raw / short.MaxValue;
             float dz = Deadzone / 100f;
 
@@ -281,16 +289,28 @@ namespace HandheldCompanion.Actions
             return x * x * (3f - 2f * x);
         }
 
+        private Vector2 ApplyDeltaModifiers(Vector2 deltaVector, float deltaMs)
+        {
+            if (Filtering)
+            {
+                mouseFilter.SetFilterCutoff(FilterCutoff);
+                deltaVector.X = (float)mouseFilter.axis1Filter.Filter(deltaVector.X, 1);
+                deltaVector.Y = (float)mouseFilter.axis2Filter.Filter(deltaVector.Y, 1);
+            }
+
+            return ApplyAcceleration(deltaVector, deltaMs);
+        }
+
         private Vector2 ApplyAcceleration(Vector2 delta, float deltaMs)
         {
             float s = MathF.Max(0f, Acceleration - 1f);
             if (s <= 0f) return delta;
 
+            float mag = delta.Length();
             // Half-life grows with s: ~24 ms at s→0, ~144 ms at s=1 (Acceleration=2)
             float halfLifeMs = 24f + 120f * s;
             float decay = (float)Math.Exp(-0.693147f * (deltaMs / halfLifeMs));
 
-            float mag = delta.Length();
             if (mag > accelMemory) accelMemory = mag;
             else accelMemory *= decay;
 
@@ -305,7 +325,7 @@ namespace HandheldCompanion.Actions
         {
             ConsumeNewTouch(touched);
 
-            outVector = layout.vector;
+            outVector = Vector2.Clamp(layout.vector, new Vector2(short.MinValue), new Vector2(short.MaxValue));
             base.Execute(layout, shiftSlot, delta);
             ApplyResponseCurve();
 

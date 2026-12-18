@@ -55,7 +55,6 @@ public partial class OverlayQuickTools : GamepadWindow
     private readonly DispatcherTimer clockUpdateTimer;
     private string? _lastTimeString;
 
-    // theme changed while hidden, backdrop must be refreshed on next show
     private bool _pendingBackdropRefresh;
 
     public QuickHomePage homePage = null!;
@@ -79,7 +78,6 @@ public partial class OverlayQuickTools : GamepadWindow
         // used by gamepad navigation
         Tag = "QuickTools";
 
-        // follow theme changes (including system theme changes)
         ThemeManager.AddActualThemeChangedHandler(this, Window_ActualThemeChanged);
 
         _MaxHeight = MaxHeight;
@@ -257,6 +255,9 @@ public partial class OverlayQuickTools : GamepadWindow
 
         UpdateLocation();
         Top = _targetTop;   // otherwise start at the resting Y
+
+        if (_pendingBackdropRefresh && IsVisible)
+            RefreshBackdrop();
     }
 
     public static OverlayQuickTools GetCurrent()
@@ -666,10 +667,10 @@ public partial class OverlayQuickTools : GamepadWindow
 
     private void Window_ActualThemeChanged(object sender, RoutedEventArgs e)
     {
+        _pendingBackdropRefresh = true;
+
         if (IsVisible)
             RefreshBackdrop();
-        else
-            _pendingBackdropRefresh = true;
     }
 
     private void RefreshBackdrop()
@@ -679,8 +680,7 @@ public partial class OverlayQuickTools : GamepadWindow
 
         _pendingBackdropRefresh = false;
 
-        // QuickTools is WS_EX_NOACTIVATE so it never gets the activation repaint that refreshes
-        // the DWM backdrop tint: re-apply dark mode and backdrop, then force a frame update
+        // Non-activating windows need an explicit frame refresh for DWM to pick up the new tint.
         if (ThemeManager.GetActualTheme(this) == ElementTheme.Dark)
             this.ApplyDarkMode();
         else

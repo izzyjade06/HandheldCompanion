@@ -222,6 +222,7 @@ public class ProcessEx : IDisposable, ICloneable
     public const string HighDPIAwareValue = "HIGHDPIAWARE";
 
     public Process? Process { get; private set; }
+
     // cached at construction, Process.Id throws once the Process is disposed
     public int ProcessId { get; }
     public nint Handle => Process?.Handle ?? IntPtr.Zero;

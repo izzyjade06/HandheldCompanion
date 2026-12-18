@@ -221,7 +221,7 @@ public class LayoutManager : IManager
             ManagerFactory.settingsManager.SetProperty("LayoutMode", (int)LayoutModes.Auto);
     }
 
-    private void SettingsManager_SettingValueChanged(string? name, object? value, bool temporary, bool initializing)
+    private void SettingsManager_SettingValueChanged(string name, object? value, bool temporary, bool initializing)
     {
         if (name == "LayoutMode")
         {
@@ -615,8 +615,8 @@ public class LayoutManager : IManager
             var xyIn = _axisXY[flag];
             var layout = AxisLayout.Layouts[flag];
 
-            layout.vector.X = state.AxisState[xyIn.X];
-            layout.vector.Y = state.AxisState[xyIn.Y];
+            layout.vector.X = state.AxisState.GetValue(xyIn.X);
+            layout.vector.Y = state.AxisState.GetValue(xyIn.Y);
 
             foreach (var action in actions)
             {
@@ -777,23 +777,17 @@ public class LayoutManager : IManager
 
             var xyIn = _axisXY[flag];
             var layout = AxisLayout.Layouts[flag];
-            layout.vector.X = state.AxisState[xyIn.X];
-            layout.vector.Y = state.AxisState[xyIn.Y];
+            layout.vector.X = state.AxisState.GetValue(xyIn.X);
+            layout.vector.Y = state.AxisState.GetValue(xyIn.Y);
 
             switch (action.actionType)
             {
                 case ActionType.Joystick:
                     if (action is AxisActions aA)
                     {
-                        aA.Execute(layout, shiftSlot, deltaMs);
-
-                        // Blend gyro output with the current stick value using gyroWeight
                         var xyOut = _axisXY[aA.Axis];
                         var current = new Vector2(outputState.AxisState[xyOut.X], outputState.AxisState[xyOut.Y]);
-
-                        float stickNorm = Math.Clamp(current.Length() / short.MaxValue, 0f, 1f);
-                        float weightFactor = aA.gyroWeight - stickNorm;
-                        var blended = current + aA.GetValue() * weightFactor;
+                        var blended = aA.ExecuteGyro(layout, current, shiftSlot, deltaMs);
 
                         outputState.AxisState[xyOut.X] = ClampShort(blended.X);
                         outputState.AxisState[xyOut.Y] = ClampShort(blended.Y);
